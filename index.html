@@ -1513,8 +1513,9 @@ function wedCalc(P){
   const personalLeft = sumA(P.personal.filter(x=>!x.paid));
   const need = shared + personalLeft, have = sumA(P.accounts), expected = sumA(P.incomes);
   const giftsMoney = GIFTS().reduce((a,g)=>a+gAmt(g),0), gifts = P.includeGifts ? giftsMoney : 0;
-  const covered = have + expected + gifts;
-  return { evLeft, shared, personalLeft, need, have, expected, giftsMoney, gifts, covered, gap: need - covered };
+  const covered = have + gifts; // ожидаемые поступления не вычитаются из суммы к оплате
+  const gap = need - covered;
+  return { evLeft, shared, personalLeft, need, have, expected, giftsMoney, gifts, covered, gap, gapAfter: gap - expected };
 }
 function salCalc(P){
   const income = sumM(P.sIncome), fixed = sumM(P.sFixed), flex = sumM(P.sFlex), other = sumM(P.sOther);
@@ -1605,7 +1606,8 @@ function renderWedding(){
       <div class="lbl">${W.gap>0 ? 'Нужно собрать ещё' : 'Денег хватает · запас'}</div>
       <div class="big money ${W.gap>0?'':'down'}">${num(Math.abs(W.gap))} ₸</div>
       <div class="track" role="progressbar" aria-label="Покрыто" aria-valuenow="${Math.round(p)}" aria-valuemin="0" aria-valuemax="100"><b style="width:${p}%"></b></div>
-      <div class="meta"><span>Есть и ожидается <strong>${fmt(W.covered)}</strong> из ${fmt(W.need)}</span><span>${Math.round(p)}%</span></div>
+      <div class="meta"><span>Есть <strong>${fmt(W.covered)}</strong> из ${fmt(W.need)}</span><span>${Math.round(p)}%</span></div>
+      ${W.expected>0 && W.gap>0 ? `<div class="meta"><span>После ожидаемых поступлений (${fmt(W.expected)}) ${W.gapAfter>0 ? `останется собрать <strong>${fmt(W.gapAfter)}</strong>` : `будет запас <strong>${fmt(-W.gapAfter)}</strong>`}</span></div>` : ''}
       <div class="plan">${plan}</div>
     </div>
     <div class="card stats" style="grid-template-rows:none">
@@ -1682,7 +1684,7 @@ function renderAnalytics(){
   const required = m ? gap/m : null;
   let cls='', head, text;
   if(!P.sIncome.length){ head='Заполните зарплату'; text=`Во вкладке <button type="button" class="linkish" data-psub-go="sal">«Зарплата»</button> добавьте доход и расходы — я посчитаю, успеваете ли вы накопить к свадьбе.`; }
-  else if(W.gap<=0){ cls='down'; head='Деньги на свадьбу уже есть'; text=`Есть и ожидается ${fmt(W.covered)} при расходах ${fmt(W.need)}. Свободные ${fmt(S.plan)} в месяц можно направить на другие цели.`; }
+  else if(W.gap<=0){ cls='down'; head='Деньги на свадьбу уже есть'; text=`Есть ${fmt(W.covered)} при расходах ${fmt(W.need)}. Свободные ${fmt(S.plan)} в месяц можно направить на другие цели.`; }
   else if(S.plan<=0){ cls='up'; head='Сейчас отложить не получается'; text=S.free<0 ? `Расходы больше доходов на ${fmt(-S.free)} в месяц. Посмотрите гибкие расходы ниже.` : 'Укажите сумму, которую готовы откладывать, во вкладке «Зарплата».'; }
   else if(m==null){ head=`Соберёте за ${F.needMonths} ${plural(F.needMonths,'месяц','месяца','месяцев')}`; text=`Откладывая ${fmt(S.plan)} в месяц, нужные ${fmt(gap)} будут к ${monthTo(F.finish)}. <button type="button" class="linkish" data-psub-go="wed">Укажите дату свадьбы</button>, чтобы сравнить.`; }
   else if(m===0){ cls='up'; head='До свадьбы меньше месяца'; text=`Не хватает ${fmt(gap)} — зарплата до свадьбы уже не придёт.`; }
