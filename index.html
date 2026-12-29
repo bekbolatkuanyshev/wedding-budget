@@ -227,6 +227,13 @@ footer{font-size:13px;color:var(--muted);text-align:center;margin-top:28px}
 .lock-ic{font-size:40px;text-align:center;line-height:1}
 .lock h2{text-align:center;margin:10px 0 8px}
 .lock .intro{text-align:center}
+.pinc{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
+.pinc .grow{border-bottom:0;flex:1;min-width:0;padding-left:8px}
+.p-chk{display:flex;align-items:center;padding-left:18px;cursor:pointer}
+.p-chk input{width:22px;height:22px;accent-color:var(--accent);margin:0}
+.pinc.got .g-name{text-decoration:line-through;color:var(--muted)}
+.pinc.got .g-amt{color:var(--muted)}
+@media (max-width:760px){ .p-chk{padding-left:16px} .pinc .grow{padding-left:8px} }
 .check-row{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px;cursor:pointer}
 .check-row input,.kv input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:0}
 .kv{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:15px;min-height:52px}
@@ -1511,11 +1518,12 @@ function wedCalc(P){
   const evLeft = e => totals(EXP().filter(i=>i.event===e.id)).left;
   const shared = state.events.filter(e=>!P.skipEvents.includes(e.id)).reduce((a,e)=>a+evLeft(e),0);
   const personalLeft = sumA(P.personal.filter(x=>!x.paid));
-  const need = shared + personalLeft, have = sumA(P.accounts), expected = sumA(P.incomes);
+  const need = shared + personalLeft, have = sumA(P.accounts);
+  const expected = sumA(P.incomes.filter(x=>!x.got)), received = sumA(P.incomes.filter(x=>x.got));
   const giftsMoney = GIFTS().reduce((a,g)=>a+gAmt(g),0), gifts = P.includeGifts ? giftsMoney : 0;
   const covered = have + gifts; // ожидаемые поступления не вычитаются из суммы к оплате
   const gap = need - covered;
-  return { evLeft, shared, personalLeft, need, have, expected, giftsMoney, gifts, covered, gap, gapAfter: gap - expected };
+  return { evLeft, shared, personalLeft, need, have, expected, giftsMoney, gifts, covered, gap, gapAfter: gap - expected, received };
 }
 function salCalc(P){
   const income = sumM(P.sIncome), fixed = sumM(P.sFixed), flex = sumM(P.sFlex), other = sumM(P.sOther);
@@ -1539,21 +1547,24 @@ const monthName = (d, short) => d.toLocaleDateString('ru-RU', short ? {month:'sh
 /* ---------- Общие куски разметки ---------- */
 function pRow(type, x, target){
   let meta = '';
-  if(type==='inc' && x.date) meta = `📅 ${dFmt(x.date)}${target && x.date>target ? ' · <span class="up">после свадьбы</span>' : ''}`;
+  if(type==='inc' && x.got) meta = `<span class="chip closed">✓ Поступило</span>${x.date?` · 📅 ${dFmt(x.date)}`:''}`;
+  else if(type==='inc' && x.date) meta = `📅 ${dFmt(x.date)}${target && x.date>target ? ' · <span class="up">после свадьбы</span>' : ''}`;
   if(type==='per') meta = `<span class="chip ${x.paid?'closed':'planned'}">${x.paid?'Оплачено':'Не оплачено'}</span>`;
   if(PT[type].period && x.period && x.period!=='month') meta = `${x.period==='year'?'в год':'в неделю'} · ≈ ${fmtT(monthly(x))} в месяц`;
-  return `<button type="button" class="grow" data-p="${type}" data-pid="${x.id}">
+  const btn = `<button type="button" class="grow" data-p="${type}" data-pid="${x.id}">
     <span class="g-name">${esc(x.name)}${x.note?`<small>${esc(x.note)}</small>`:''}</span>
     <span class="g-item">${meta || '<span class="dim">—</span>'}</span>
     <span class="g-amt${type==='per'&&x.paid?' dim':''}">${fmtT(Number(x.amount)||0)}</span>
     ${meta ? `<span class="g-sub">${meta}</span>` : ''}
   </button>`;
+  if(type!=='inc') return btn;
+  return `<div class="pinc${x.got?' got':''}"><label class="p-chk" title="Поступило"><input type="checkbox" data-pgot="${x.id}" aria-label="«${esc(x.name)}» поступило" ${x.got?'checked':''}></label>${btn}</div>`;
 }
-function pSection(type, list, total, target){
+function pSection(type, list, total, target, extra){
   const c=PT[type];
   return `<section class="card event">
     <div class="ev-head"><div class="ev-top"><h2>${c.title}</h2><b class="money" style="font-size:17px">${fmtT(total)}${c.period?'<span class="dim" style="font-weight:400;font-size:13px"> /мес</span>':''}</b></div>
-      <div class="ev-nums" style="margin-bottom:0">${c.hint}</div></div>
+      <div class="ev-nums" style="margin-bottom:0">${c.hint}${extra||''}</div></div>
     ${list.map(x=>pRow(type,x,target)).join('') || `<div class="empty">${c.empty}</div>`}
     <button type="button" class="add-row" data-padd="${type}"><span>+</span>${c.add}</button>
   </section>`;
@@ -1614,9 +1625,10 @@ function renderWedding(){
       <div class="stat"><span class="lbl">Нужно оплатить</span><span class="v">${fmt(W.need)}</span></div>
       <div class="stat"><span class="lbl">Есть сейчас</span><span class="v">${fmt(W.have)}</span></div>
       <div class="stat"><span class="lbl">Ожидается</span><span class="v">${fmt(W.expected)}</span></div>
+      ${W.received>0 ? `<div class="stat"><span class="lbl">Уже поступило</span><span class="v">${fmt(W.received)}</span></div>` : ''}
       ${P.includeGifts ? `<div class="stat"><span class="lbl">Подарки деньгами</span><span class="v">${fmt(W.gifts)}</span></div>` : ''}
     </div>`;
-  const incomes = [...P.incomes].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
+  const incomes = [...P.incomes].sort((a,b)=>(!!a.got-!!b.got) || (a.date||'9999').localeCompare(b.date||'9999'));
   document.getElementById('events').innerHTML = `
     <section class="card event">
       <div class="ev-head"><div class="ev-top"><h2>🎯 Нужно оплатить</h2><b class="money" style="font-size:17px">${fmtT(W.need)}</b></div>
@@ -1629,7 +1641,7 @@ function renderWedding(){
       </div>
     </section>
     ${pSection('acc', P.accounts, W.have)}
-    ${pSection('inc', incomes, W.expected, P.targetDate)}
+    ${pSection('inc', incomes, W.expected, P.targetDate, W.received>0 ? ` · уже поступило <b class="money">${fmtT(W.received)}</b>` : ' · отметьте ✓, когда деньги придут')}
     ${pSection('per', P.personal, sumA(P.personal))}`;
 }
 
@@ -1848,6 +1860,7 @@ document.getElementById('events').addEventListener('change', e=>{
   else if(t.id==='pGifts'){ pData.includeGifts=t.checked; pSave(); }
   else if(t.name==='pSaveMode'){ pData.saveMode=t.value; if(t.value==='custom' && !pData.saveAmount) pData.saveAmount=Math.max(0, Math.round(salCalc(pData).free)); pSave(); }
   else if(t.id==='pSaveAmt'){ pData.saveAmount=parseNum(t.value)||0; pSave(); }
+  else if(t.dataset.pgot){ const x=pData.incomes.find(i=>i.id===t.dataset.pgot); if(x){ x.got=t.checked; x.u=Date.now(); pSave(); toast(t.checked?`«${x.name}» поступило`:`«${x.name}» снова ожидается`); } }
   else if(t.dataset.pev){ const id=t.dataset.pev; pData.skipEvents = t.checked ? pData.skipEvents.filter(x=>x!==id) : [...new Set([...pData.skipEvents, id])]; pSave(); }
 });
 
